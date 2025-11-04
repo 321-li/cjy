@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>生日祝福</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body,html{height:100%;overflow:hidden;}
+  body{
+    background:#000;
+    position:relative;
+  }
+  canvas{
+    position:fixed;
+    inset:0;
+    z-index:1;
+  }
+
+  /* 祝福文字样式 - 叶根友古刻体风格 + 动态渐变 */
+  .message-container{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:10;
+    text-align:center;
+    padding:0 20px;
+    max-width:80%;
+  }
+  .message-line{
+    font-family:"叶根友古刻体", serif; /* 核心字体设置 */
+    font-size:clamp(1.5rem, 6vw, 2.5rem);
+    color:#fff;
+    margin:20px 0;
+    text-shadow:0 2px 10px rgba(0,0,0,0.5);
+    opacity:0;
+    transform:translateY(20px);
+    transition:opacity 0.6s ease, transform 0.6s ease;
+  }
+  .message-line.visible{
+    opacity:1;
+    transform:translateY(0);
+  }
+  .char{
+    display:inline-block;
+    background: linear-gradient(45deg, #ffd700, #ff6b6b, #74b9ff, #00d8b6);
+    background-size: 300% 300%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradient-shift 8s ease infinite, pulse 2s infinite alternate;
+    opacity:0;
+    transform:translateY(10px);
+    transition:opacity 0.4s ease, transform 0.4s ease;
+  }
+  .char.visible{
+    opacity:1;
+    transform:translateY(0);
+  }
+
+  /* 动态渐变关键帧 */
+  @keyframes gradient-shift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  @keyframes pulse {
+    0% { transform: scale(1); }
+    100% { transform: scale(1.05); }
+  }
+
+  /* 音乐开关 */
+  #musicBtn{
+    position:absolute;
+    top:20px;right:20px;
+    padding:.4em .8em;
+    font-size:1rem;
+    border:none;border-radius:20px;
+    background:rgba(255,255,255,.2);
+    color:#fff;
+    cursor:pointer;
+    backdrop-filter:blur(4px);
+    z-index:20;
+  }
+</style>
+</head>
+<body>
+<canvas id="fireworkCanvas"></canvas>
+<button id="musicBtn">🎵</button>
+
+<!-- 祝福文字容器 -->
+<div class="message-container" id="messageContainer">
+  <!-- 文字将通过JS动态生成 -->
+</div>
+
+<!-- 本地音频文件 -->
+<audio id="birthdayAudio" loop preload="auto">
+  <source src="data/hbd.mp3" type="audio/mpeg">
+
+
+<script>
+const canvas = document.getElementById('fireworkCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// 粒子类
+class Particle {
+  constructor(x, y, hue, type) {
+    this.x = x;
+    this.y = y;
+    this.hue = hue;
+    if (type === 'main') {
+      this.radius = Math.random() * 2 + 1.5;
+      this.speed = Math.random() * 3 + 2.5;
+      this.decay = Math.random() * 0.01 + 0.005;
+    } else if (type === 'secondary') {
+      this.radius = Math.random() * 1.5 + 0.8;
+      this.speed = Math.random() * 4 + 1.5;
+      this.decay = Math.random() * 0.008 + 0.003;
+    } else {
+      this.radius = Math.random() * 1 + 0.5;
+      this.speed = Math.random() * 5 + 1;
+      this.decay = Math.random() * 0.006 + 0.002;
+    }
+    this.angle = Math.random() * Math.PI * 2;
+    this.vx = Math.cos(this.angle) * this.speed;
+    this.vy = Math.sin(this.angle) * this.speed;
+    this.gravity = 0.04;
+    this.alpha = 1;
+    this.secondaryHue = (hue + Math.random() * 40 - 20 + 360) % 360;
+    this.highlightHue = (hue + Math.random() * 20 - 10 + 360) % 360;
+  }
+  update() {
+    this.vy += this.gravity;
+    this.x += this.vx;
+    this.y += this.vy;
+    this.alpha -= this.decay;
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    let color;
+    if (this.radius > 1.8) {
+      color = `hsla(${this.highlightHue}, 100%, 70%, ${this.alpha})`;
+    } else if (this.radius > 1) {
+      color = `hsla(${this.hue}, 100%, 50%, ${this.alpha})`;
+    } else {
+      color = `hsla(${this.secondaryHue}, 100%, 60%, ${this.alpha})`;
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  isFaded() {
+    return this.alpha <= 0.05;
+  }
+}
+
+// 烟花类
+class Firework {
+  constructor() {
+    this.x = Math.random() * canvas.width;
+    this.y = canvas.height;
+    this.targetY = Math.random() * canvas.height * 0.25 + canvas.height * 0.1;
+    this.speed = 6 + Math.random() * 3;
+    this.angle = Math.atan2(this.targetY - this.y, canvas.width / 2 - this.x);
+    this.hueSets = [
+      [Math.random() * 30, Math.random() * 30 + 30, Math.random() * 30 + 60],
+      [Math.random() * 30 + 180, Math.random() * 30 + 210, Math.random() * 30 + 240],
+      [Math.random() * 30 + 270, Math.random() * 30 + 300, Math.random() * 30 + 330]
+    ];
+    this.hue = this.hueSets[Math.floor(Math.random() * this.hueSets.length)];
+    this.particles = [];
+    this.exploded = false;
+    this.secondExplode = false;
+  }
+  update() {
+    if (!this.exploded) {
+      this.x += Math.cos(this.angle) * this.speed;
+      this.y += Math.sin(this.angle) * this.speed;
+      if (this.y <= this.targetY) {
+        this.explode('main');
+      }
+    } else if (!this.secondExplode) {
+      const peakParticles = this.particles.filter(p => p.vy >= 0);
+      if (peakParticles.length > 0 && Math.random() < 0.1) {
+        const p = peakParticles[Math.floor(Math.random() * peakParticles.length)];
+        this.explode('secondary', p.x, p.y);
+        this.secondExplode = true;
+      }
+      this.particles.forEach(particle => particle.update());
+      this.particles = this.particles.filter(particle => !particle.isFaded());
+    } else {
+      this.particles.forEach(particle => particle.update());
+      this.particles = this.particles.filter(particle => !particle.isFaded());
+    }
+  }
+  draw() {
+    if (!this.exploded) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = `hsla(${this.hue[0]}, 100%, 50%, 0.5)`;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      this.particles.forEach(particle => particle.draw());
+    }
+  }
+  explode(type, x = this.x, y = this.y) {
+    if (type === 'main') {
+      this.exploded = true;
+      const particleCount = 200 + Math.random() * 80;
+      for (let i = 0; i < particleCount; i++) {
+        const pType = i < particleCount * 0.3 ? 'main' : (i < particleCount * 0.7 ? 'secondary' : 'tiny');
+        this.particles.push(new Particle(x, y, this.hue[Math.floor(Math.random() * this.hue.length)], pType));
+      }
+    } else if (type === 'secondary') {
+      const particleCount = 100 + Math.random() * 40;
+      for (let i = 0; i < particleCount; i++) {
+        this.particles.push(new Particle(x, y, this.hue[Math.floor(Math.random() * this.hue.length)], 'secondary'));
+      }
+    }
+  }
+  isDone() {
+    return this.exploded && this.secondExplode && this.particles.length === 0;
+  }
+}
+
+// 烟花动画逻辑
+const fireworks = [];
+let lastFireworkTime = 0;
+const fireworkInterval = 800;
+
+function animate(timestamp) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (timestamp - lastFireworkTime > fireworkInterval) {
+    fireworks.push(new Firework());
+    lastFireworkTime = timestamp;
+  }
+
+  for (let i = fireworks.length - 1; i >= 0; i--) {
+    fireworks[i].update();
+    fireworks[i].draw();
+    if (fireworks[i].isDone()) {
+      fireworks.splice(i, 1);
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize', () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+
+// 祝福文字动画
+const messageContainer = document.getElementById('messageContainer');
+const messageLines = [
+  '陈佳钰小朋友：',
+  '生日快乐哦！',
+  '愿你得偿，平安喜乐，万事胜意',
+  '希望最可爱的你能永远自由热烈',
+  '奔跑在自己所热爱的生活里',
+  '人生海海，祝你有岸有帆！'
+];
+
+// 创建文字元素并设置逐字动画
+function createMessage() {
+  messageLines.forEach((lineText, lineIndex) => {
+    const lineElement = document.createElement('div');
+    lineElement.className = 'message-line';
+    
+    // 将每行文字拆分成单个字符
+    const chars = lineText.split('');
+    chars.forEach((char, charIndex) => {
+      const charElement = document.createElement('span');
+      charElement.className = 'char';
+      charElement.textContent = char;
+      lineElement.appendChild(charElement);
+    });
+    
+    messageContainer.appendChild(lineElement);
+    
+    // 按行延迟显示
+    setTimeout(() => {
+      lineElement.classList.add('visible');
+      
+      // 逐字显示当前行
+      const charElements = lineElement.querySelectorAll('.char');
+      charElements.forEach((char, index) => {
+        setTimeout(() => {
+          char.classList.add('visible');
+        }, index * 100); // 每个字符间隔100ms
+      });
+    }, lineIndex * 1500); // 每行间隔1500ms
+  });
+}
+
+// 页面加载完成后创建祝福文字并启动动画
+window.addEventListener('DOMContentLoaded', () => {
+  createMessage();
+  
+  // 音频控制
+  const audio = document.getElementById('birthdayAudio');
+  const musicBtn = document.getElementById('musicBtn');
+  let isPlaying = true;
+
+  // 尝试自动播放音乐
+  audio.play().then(() => {
+    isPlaying = true;
+    musicBtn.textContent = '🎵';
+  }).catch(err => {
+    console.log('需要用户交互才能播放音频：', err);
+    isPlaying = false;
+    musicBtn.textContent = '🔇';
+    
+    // 点击页面任意位置播放
+    document.body.addEventListener('click', () => {
+      if (!isPlaying) {
+        audio.play();
+        isPlaying = true;
+        musicBtn.textContent = '🎵';
+      }
+    }, { once: true });
+  });
+
+  // 音乐开关控制
+  musicBtn.addEventListener('click', () => {
+    if (isPlaying) {
+      audio.pause();
+      isPlaying = false;
+      musicBtn.textContent = '🔇';
+    } else {
+      audio.play();
+      isPlaying = true;
+      musicBtn.textContent = '🎵';
+    }
+  });
+});
+
+// 启动烟花动画
+animate(0);
+</script>
+</body>
+</html>

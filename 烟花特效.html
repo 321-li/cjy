@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!-- 优化视口设置，确保在各种移动设备上正确缩放 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎆 细腻烟花生日祝福（手机适配版）</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body,html{height:100%;overflow:hidden;}
+  body{
+    background:#000;
+    position:relative;
+    -webkit-tap-highlight-color: transparent; /* 移除手机点击元素时的高亮效果 */
+  }
+  canvas{
+    position:fixed;
+    inset:0;
+    z-index:1;
+    display:block; /* 解决canvas在某些浏览器中可能出现的间隙问题 */
+  }
+
+  /* 渐变霓虹文字 - 优化手机显示 */
+  .neon{
+    position:absolute;
+    font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; /* 使用系统字体，确保手机显示正常 */
+    font-size:clamp(1.2rem, 10vw, 3rem); /* 优化字体大小范围，适合手机屏幕 */
+    font-weight:900;
+    letter-spacing:.05em; /* 减小字间距，避免手机上文字过长 */
+    text-transform:uppercase;
+    z-index:10;
+    opacity:0;
+    animation: fadeInOut 8s ease-in-out forwards;
+    background: linear-gradient(
+      90deg, 
+      #ff0040, #ffdd00, #00ddff, #00ff88, #ff6600, #ff00ff,
+      #ff0040, #ffdd00, #00ddff, #00ff88, #ff6600, #ff00ff
+    );
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradientMove 5s linear infinite, fadeInOut 8s ease-in-out forwards;
+  }
+  @keyframes gradientMove {
+    0% { background-position: 0% 0%; }
+    100% { background-position: 200% 0%; }
+  }
+  @keyframes fadeInOut {
+    0% { opacity: 0; transform: scale(0.5) rotate(-10deg); }
+    20% { opacity: 1; transform: scale(1) rotate(0deg); }
+    80% { opacity: 1; transform: scale(1) rotate(0deg); }
+    100% { opacity: 0; transform: scale(0.5) rotate(10deg); }
+  }
+
+  /* 音乐开关 - 增大点击区域，适合手机触摸 */
+  #musicBtn{
+    position:absolute;
+    top:20px;
+    right:20px;
+    width:50px;
+    height:50px;
+    border-radius:50%; /* 圆形按钮更适合触摸 */
+    background:rgba(255,255,255,.2);
+    color:#fff;
+    border:none;
+    font-size:1.5rem;
+    cursor:pointer;
+    backdrop-filter:blur(4px);
+    z-index:20;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    /* 增加触摸反馈 */
+    transition: transform 0.2s ease;
+  }
+  #musicBtn:active{
+    transform:scale(0.9);
+  }
+
+  /* 增加加载提示，避免用户以为页面没反应 */
+  #loading{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+    color:white;
+    font-family: sans-serif;
+    z-index:100;
+  }
+</style>
+</head>
+<body>
+<div id="loading">加载中...</div>
+<canvas id="fireworkCanvas"></canvas>
+<button id="musicBtn">🎵</button>
+
+<audio id="fireworkSound" loop>
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-fireworks-exploding-926.mp3" type="audio/mpeg">
+</audio>
+
+
+<script>
+// 确保DOM加载完成后再执行
+document.addEventListener('DOMContentLoaded', function() {
+  const loading = document.getElementById('loading');
+  const canvas = document.getElementById('fireworkCanvas');
+  const ctx = canvas.getContext('2d');
+  
+  // 优化Canvas尺寸设置，适配各种手机屏幕
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1; // 考虑设备像素比
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    canvas.style.width = `${rect.width}px`;
+    canvas.style.height = `${rect.height}px`;
+  }
+  
+  // 初始调整尺寸
+  resizeCanvas();
+  // 窗口大小变化时重新调整
+  window.addEventListener('resize', resizeCanvas);
+
+  // 粒子类：进一步优化手机性能
+  class Particle {
+    constructor(x, y, hue, type) {
+      this.x = x;
+      this.y = y;
+      this.hue = hue;
+      
+      // 根据设备性能调整粒子数量和大小
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      const particleScale = isMobile ? 0.8 : 1;
+      
+      if (type === 'main') {
+        this.radius = (Math.random() * 2 + 1.5) * particleScale;
+        this.speed = (Math.random() * 3 + 2.5) * particleScale;
+        this.decay = Math.random() * 0.01 + 0.005;
+      } else if (type === 'secondary') {
+        this.radius = (Math.random() * 1.5 + 0.8) * particleScale;
+        this.speed = (Math.random() * 4 + 1.5) * particleScale;
+        this.decay = Math.random() * 0.008 + 0.003;
+      } else {
+        this.radius = (Math.random() * 1 + 0.5) * particleScale;
+        this.speed = (Math.random() * 5 + 1) * particleScale;
+        this.decay = Math.random() * 0.006 + 0.002;
+      }
+      
+      this.angle = Math.random() * Math.PI * 2;
+      this.vx = Math.cos(this.angle) * this.speed;
+      this.vy = Math.sin(this.angle) * this.speed;
+      this.gravity = 0.04;
+      this.alpha = 1;
+      this.secondaryHue = (hue + Math.random() * 40 - 20 + 360) % 360;
+      this.highlightHue = (hue + Math.random() * 20 - 10 + 360) % 360;
+    }
+    
+    update() {
+      this.vy += this.gravity;
+      this.x += this.vx;
+      this.y += this.vy;
+      this.alpha -= this.decay;
+    }
+    
+    draw() {
+      if (this.alpha < 0.05) return; // 跳过几乎不可见的粒子，优化性能
+      
+      ctx.save();
+      ctx.globalAlpha = this.alpha;
+      let color;
+      if (this.radius > 1.8) {
+        color = `hsla(${this.highlightHue}, 100%, 70%, ${this.alpha})`;
+      } else if (this.radius > 1) {
+        color = `hsla(${this.hue}, 100%, 50%, ${this.alpha})`;
+      } else {
+        color = `hsla(${this.secondaryHue}, 100%, 60%, ${this.alpha})`;
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    
+    isFaded() {
+      return this.alpha <= 0.05;
+    }
+  }
+
+  // 烟花类：根据设备类型调整性能参数
+  class Firework {
+    constructor() {
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      this.x = Math.random() * canvas.clientWidth; // 使用clientWidth确保坐标正确
+      this.y = canvas.clientHeight;
+      this.targetY = Math.random() * canvas.clientHeight * 0.25 + canvas.clientHeight * 0.1;
+      this.speed = isMobile ? 5 + Math.random() * 2 : 6 + Math.random() * 3; // 手机上速度更慢
+      this.angle = Math.atan2(this.targetY - this.y, canvas.clientWidth / 2 - this.x);
+      
+      this.hueSets = [
+        [Math.random() * 30, Math.random() * 30 + 30, Math.random() * 30 + 60],
+        [Math.random() * 30 + 180, Math.random() * 30 + 210, Math.random() * 30 + 240],
+        [Math.random() * 30 + 270, Math.random() * 30 + 300, Math.random() * 30 + 330]
+      ];
+      this.hue = this.hueSets[Math.floor(Math.random() * this.hueSets.length)];
+      this.particles = [];
+      this.exploded = false;
+      this.secondExplode = false;
+    }
+    
+    update() {
+      if (!this.exploded) {
+        this.x += Math.cos(this.angle) * this.speed;
+        this.y += Math.sin(this.angle) * this.speed;
+        
+        // 边界检查，防止烟花飞出屏幕
+        if (this.x < 0) this.x = 0;
+        if (this.x > canvas.clientWidth) this.x = canvas.clientWidth;
+        
+        if (this.y <= this.targetY) {
+          this.explode('main');
+          // 尝试播放音效，处理手机自动播放限制
+          document.getElementById('fireworkSound').play().catch(e => {
+            console.log('需要用户交互才能播放声音');
+          });
+        }
+      } else if (!this.secondExplode) {
+        const peakParticles = this.particles.filter(p => p.vy >= 0);
+        if (peakParticles.length > 0 && Math.random() < 0.1) {
+          const p = peakParticles[Math.floor(Math.random() * peakParticles.length)];
+          this.explode('secondary', p.x, p.y);
+          this.secondExplode = true;
+        }
+        this.particles.forEach(particle => particle.update());
+        this.particles = this.particles.filter(particle => !particle.isFaded());
+      } else {
+        this.particles.forEach(particle => particle.update());
+        this.particles = this.particles.filter(particle => !particle.isFaded());
+      }
+    }
+    
+    draw() {
+      if (!this.exploded) {
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = `hsla(${this.hue[0]}, 100%, 50%, 0.5)`;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        this.particles.forEach(particle => particle.draw());
+      }
+    }
+    
+    explode(type, x = this.x, y = this.y) {
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (type === 'main') {
+        this.exploded = true;
+        // 手机上减少粒子数量，优化性能
+        const particleCount = isMobile ? 150 + Math.random() * 50 : 200 + Math.random() * 80;
+        for (let i = 0; i < particleCount; i++) {
+          const pType = i < particleCount * 0.3 ? 'main' : (i < particleCount * 0.7 ? 'secondary' : 'tiny');
+          this.particles.push(new Particle(x, y, this.hue[Math.floor(Math.random() * this.hue.length)], pType));
+        }
+      } else if (type === 'secondary') {
+        const particleCount = isMobile ? 80 + Math.random() * 30 : 100 + Math.random() * 40;
+        for (let i = 0; i < particleCount; i++) {
+          this.particles.push(new Particle(x, y, this.hue[Math.floor(Math.random() * this.hue.length)], 'secondary'));
+        }
+      }
+    }
+    
+    isDone() {
+      return this.exploded && this.secondExplode && this.particles.length === 0;
+    }
+  }
+
+  const fireworks = [];
+  let lastFireworkTime = 0;
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const fireworkInterval = isMobile ? 1000 : 800; // 手机上发射间隔更长
+
+  // 祝福语数组
+  const greetings = ['生日快乐', '心想事成', '快乐常伴', '永远幸福', '梦想成真', '平安喜乐', '万事顺遂'];
+  let lastGreetingTime = 0;
+  const greetingInterval = 5000;
+
+  function createGreeting() {
+    const span = document.createElement('span');
+    span.className = 'neon';
+    span.textContent = greetings[Math.floor(Math.random() * greetings.length)];
+    // 调整文字位置，避免超出手机屏幕
+    span.style.left = Math.random() * 60 + 20 + '%';
+    span.style.top = Math.random() * 60 + 20 + '%';
+    span.style.animationDelay = Math.random() * 2 + 's';
+    document.body.appendChild(span);
+    setTimeout(() => span.remove(), 8000);
+  }
+
+  // 优化动画循环，根据设备性能调整
+  let lastTime = 0;
+  function animate(timestamp) {
+    // 控制帧率，手机上适当降低
+    if (!lastTime) lastTime = timestamp;
+    const deltaTime = timestamp - lastTime;
+    lastTime = timestamp;
+    
+    // 限制最大帧时间，避免动画跳变
+    if (deltaTime > 100) {
+      requestAnimationFrame(animate);
+      return;
+    }
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+    ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+
+    if (timestamp - lastFireworkTime > fireworkInterval) {
+      fireworks.push(new Firework());
+      lastFireworkTime = timestamp;
+    }
+
+    if (timestamp - lastGreetingTime > greetingInterval) {
+      createGreeting();
+      lastGreetingTime = timestamp;
+    }
+
+    // 限制同时存在的烟花数量，优化手机性能
+    while (fireworks.length > (isMobile ? 5 : 8)) {
+      fireworks.shift();
+    }
+
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      fireworks[i].update();
+      fireworks[i].draw();
+      if (fireworks[i].isDone()) {
+        fireworks.splice(i, 1);
+      }
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  // 音乐控制优化，处理手机自动播放限制
+  const musicBtn = document.getElementById('musicBtn');
+  let musicPlaying = false;
+  
+  // 增加用户交互才能播放声音（解决手机自动播放限制）
+  function enableAudio() {
+    const song = document.getElementById('fireworkSound');
+    song.play().then(() => {
+      song.pause();
+    }).catch(e => {});
+    // 移除事件监听，只需要一次交互
+    document.removeEventListener('touchstart', enableAudio);
+    document.removeEventListener('click', enableAudio);
+  }
+  
+  // 监听用户首次交互，启用音频
+  document.addEventListener('touchstart', enableAudio);
+  document.addEventListener('click', enableAudio);
+
+  musicBtn.addEventListener('click', () => {
+    const song = document.getElementById('fireworkSound');
+    if (musicPlaying) {
+      song.pause();
+      musicPlaying = false;
+      musicBtn.textContent = '🔇';
+    } else {
+      song.play().catch(e => {
+        console.log('播放失败，请先点击屏幕任意位置');
+      });
+      musicPlaying = true;
+      musicBtn.textContent = '🎵';
+    }
+  });
+
+  // 隐藏加载提示，开始动画
+  setTimeout(() => {
+    loading.style.display = 'none';
+    animate(0);
+  }, 500);
+});
+</script>
+</body>
+</html>
+    
